@@ -41,7 +41,7 @@ trait Project
             return $api->json();
         }
         catch (\Exception $e) {
-            if (str($e->getMessage())->is('*not found*')) return [];
+            if ($this->isRecordNotFound($e)) return [];
             else throw $e;
         }
     }

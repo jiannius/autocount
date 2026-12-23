@@ -88,6 +88,26 @@ class Autocount
         'V2/Item/GetItem',
     ];
 
+    /**
+     * Wordings that mean something broke: a message holding any of these is never
+     * "the record isn't there", whatever else it says. See isRecordNotFound().
+     */
+    protected const FAILURE_WORDINGS = [
+        'sql',
+        'exception',
+        'network-related',
+        'network path',
+        'connection',
+        'connect to',
+        'database',
+        'server not found',
+        'server was not',
+        'login failed',
+        'timeout',
+        'timed out',
+        'deadlock',
+    ];
+
     public $settings = [];
 
     /**
@@ -376,13 +396,28 @@ class Autocount
      * never create a new one (reported 18 Aug 2026, payment FR-2607-0001-KI-BG-SR).
      *
      * Add new phrasings here, not in the traits.
+     *
+     * A failure can say "not found" too. When Autocount cannot reach its database it
+     * answers Status Fail with "... The server was not found or was not accessible
+     * ...", and reading that as absence makes a caller create a duplicate, or believe
+     * nothing was ever keyed. So a transport, HTTP or login failure is never absence,
+     * and neither is a message holding one of FAILURE_WORDINGS. When in doubt it is
+     * not absence: the read throws.
      */
     public function isRecordNotFound(\Throwable $e) : bool
     {
-        // No answer from Autocount is never "the record isn't there".
-        if ($e instanceof ConnectionException || $e instanceof AutocountUnreachable) return false;
+        // No answer, an HTTP failure or no login is never "the record isn't there".
+        if (
+            $e instanceof ConnectionException
+            || $e instanceof RequestException
+            || $e instanceof AutocountUnreachable
+            || $e instanceof AutocountServerError
+            || $e instanceof AutocountLoginFailed
+        ) return false;
 
         $message = str($e->getMessage());
+
+        if ($message->lower()->contains(self::FAILURE_WORDINGS)) return false;
 
         return $message->slug()->is('*not-found*')
             || $message->lower()->contains('contains no datarows');
