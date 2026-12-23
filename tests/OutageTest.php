@@ -74,6 +74,12 @@ it('does not read a failure as a missing record, whatever else it says', functio
     'missing database, unnamed' => ['Database not found'],
     'missing connection string' => ["Connection string 'Main' was not found"],
     'database that will not open' => ['Cannot open database "BOOK": not found'],
+    'quoted account book' => ["Account Book 'BOOK' not found"],
+    'named account book' => ['Account book BOOK was not found'],
+    'quoted database with a space' => ["Database 'My Book' not found"],
+    'bracketed database' => ['Database [BOOK] not found'],
+    'database name' => ["Database name 'BOOK' not found"],
+    'named connection string' => ["Connection string named 'Main' was not found"],
     'missing file' => ['File not found.'],
     'timeout without not found' => ['Execution Timeout Expired.'],
     'login failed without not found' => ["Login failed for user 'sa'."],
@@ -107,7 +113,11 @@ it('reads a 4xx carrying Autocount\'s not found answer as an empty list', functi
 ]);
 
 it('does not read any other HTTP reply as a missing record', function (int $status, array|string $body, string $class) {
-    Http::fake(['*' => Http::response($body, $status)]);
+    // the login answers, so a 401 reaches the read again after the token is renewed
+    Http::fake([
+        '*/Server/Login' => Http::response([['JWTToken' => jwt(now()->addDays(7)->timestamp)]]),
+        '*' => Http::response($body, $status),
+    ]);
 
     expect(fn () => autocount()->getCashBooks('X-1'))->toThrow($class);
     expect(fn () => autocount()->getProjects('X-1'))->toThrow($class);
@@ -117,6 +127,8 @@ it('does not read any other HTTP reply as a missing record', function (int $stat
     '400, Status not Fail' => [400, ['Status' => 'Success', 'Message' => 'Record not found'], RequestException::class],
     '400, no Message' => [400, ['Status' => 'Fail'], RequestException::class],
     '400, Message not text' => [400, ['Status' => 'Fail', 'Message' => ['not found']], RequestException::class],
+    '401, an auth refusal' => [401, ['Status' => 'Fail', 'Message' => 'User not found'], RequestException::class],
+    '403, an auth refusal' => [403, ['Status' => 'Fail', 'Message' => 'Licence not found'], RequestException::class],
     '404, plain text' => [404, 'Not Found', RequestException::class],
     '404, HTML' => [404, '<html><h1>404 - File or directory not found.</h1></html>', RequestException::class],
     '500, Autocount shape' => [500, ['Status' => 'Fail', 'Message' => 'Record not found'], AutocountServerError::class],

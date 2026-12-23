@@ -113,14 +113,14 @@ class Autocount
         'host not found',
         'method not found',
         'file not found',
-        'account book not found',
     ];
 
     /**
-     * A database or connection that is itself what is missing, named or not:
-     * "Database X not found" is a failure, "Record not found in the database" is not.
+     * An account book, database or connection that is itself what is missing, named
+     * or not: "Database 'X' not found" is a failure, "Record not found in the
+     * database" is not.
      */
-    protected const MISSING_INFRASTRUCTURE = '/\b(database|connection( string)?)( [\'"]?[\w.-]+[\'"]?)? (was |is )?not found/';
+    protected const MISSING_INFRASTRUCTURE = '/\b(database|connection( string)?|account ?book)( named?)?( (\'[^\']*\'|"[^"]*"|\S+))? (was |is )?not found/';
 
     public $settings = [];
 
@@ -415,7 +415,7 @@ class Autocount
      * answers Status Fail with "... The server was not found or was not accessible
      * ...", and reading that as absence makes a caller create a duplicate, or believe
      * nothing was ever keyed. So a transport or login failure and a 5xx are never
-     * absence, nor is a 4xx unless its body is Autocount's own Status Fail. Nor is a
+     * absence, nor is a 401, a 403, or a 4xx without Autocount's own Status Fail. Nor is a
      * message holding one of FAILURE_WORDINGS or matching MISSING_INFRASTRUCTURE, or
      * one saying "exception" without the DataRows wording. The list cannot be complete: a failure
      * worded some other way that still says "not found" reads as absence, so add it
@@ -436,7 +436,9 @@ class Autocount
         // A 4xx is an answer only when Autocount wrote it: its Message is judged, not
         // the exception's text, which quotes whatever a proxy or web server sent.
         if ($e instanceof RequestException) {
-            if (!$e->response->clientError() || $e->response->json('Status') !== 'Fail') return false;
+            // 401 and 403 refuse the caller, so they say nothing about the record
+            if (!$e->response->clientError() || in_array($e->response->status(), [401, 403])) return false;
+            if ($e->response->json('Status') !== 'Fail') return false;
 
             $message = $e->response->json('Message');
 
