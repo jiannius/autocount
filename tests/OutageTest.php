@@ -96,6 +96,7 @@ it('still reads the known absence wordings as an empty list', function (string $
     'no datarows as an exception' => ['Exception on Get Cash Book Entry Record : The source contains no DataRows.'],
     // how a read that matches nothing is answered, odd as it looks
     'required property' => ["Required property 'AccNo' not found."],
+    'required property, in JSON' => ["Required property 'AccNo' not found in JSON. Path '[0]'."],
     'account book, but not what is missing' => ['Cash book not found in this account book'],
     'database, but not what is missing' => ['Record not found in the database'],
     'connection, but not what is missing' => ['Debtor not found for this connection'],
