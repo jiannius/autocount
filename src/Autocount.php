@@ -91,10 +91,12 @@ class Autocount
     /**
      * Wordings that mean something broke: a message holding any of these is never
      * "the record isn't there", whatever else it says. See isRecordNotFound().
+     *
+     * "exception" is deliberately not one: Autocount answers a lookup with no hit as
+     * "Exception on Get ... : The source contains no DataRows."
      */
     protected const FAILURE_WORDINGS = [
         'sql',
-        'exception',
         'network-related',
         'network path',
         'connection',
@@ -106,6 +108,7 @@ class Autocount
         'timeout',
         'timed out',
         'deadlock',
+        'required property',
     ];
 
     public $settings = [];

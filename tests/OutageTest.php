@@ -64,7 +64,7 @@ it('does not read a failure as a missing record, whatever else it says', functio
     'cannot connect' => ['Unable to connect to the remote host: host not found'],
     'sql, no rows' => ['Sql Exception: The source contains no DataRows.'],
     'sql object' => ['SqlException: stored procedure not found'],
-    'crash' => ['NullReferenceException: object not found'],
+    'bad payload' => ["Required property 'AccNo' not found in JSON. Path '[0]'."],
     'timeout without not found' => ['Execution Timeout Expired.'],
     'login failed without not found' => ["Login failed for user 'sa'."],
 ]);
@@ -76,6 +76,8 @@ it('still reads the known absence wordings as an empty list', function (string $
 })->with('swallowing reads')->with([
     'not found' => ['Record not found'],
     'no datarows' => ['Get Record : The source contains no DataRows.'],
+    // Autocount calls a lookup with no hit an "Exception", so that word proves nothing
+    'no datarows as an exception' => ['Exception on Get Cash Book Entry Record : The source contains no DataRows.'],
 ]);
 
 it('never reads an HTTP failure as a missing record', function (int $status, string $class) {
