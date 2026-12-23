@@ -92,9 +92,8 @@ class Autocount
      * Wordings that mean something broke: a message holding any of these is never
      * "the record isn't there", whatever else it says. See isRecordNotFound().
      *
-     * "exception" is not in this list, because it has to be tested after the DataRows
-     * wording: Autocount answers a lookup with no hit as
-     * "Exception on Get ... : The source contains no DataRows."
+     * "exception" is not in this list, because Autocount wraps a plain miss in
+     * LOOKUP_ENVELOPE, which says it.
      */
     protected const FAILURE_WORDINGS = [
         'sql',
@@ -113,14 +112,22 @@ class Autocount
         'host not found',
         'method not found',
         'file not found',
+        'could not load',
     ];
 
     /**
-     * An account book, database or connection that is itself what is missing, named
-     * or not: "Database 'X' not found" is a failure, "Record not found in the
-     * database" is not.
+     * An account book, database, connection or server that is itself what is missing,
+     * named or not: "Database 'X' not found" is a failure, "Record not found in the
+     * database" is not. Only an account book may have an unquoted name of several
+     * words.
      */
-    protected const MISSING_INFRASTRUCTURE = '/\b(database|connection( string)?|account ?book)( named?)?( (\'[^\']*\'|"[^"]*"|\S+))? (was |is )?not found/';
+    protected const MISSING_INFRASTRUCTURE = '/\b((database|connection( string)?|server)( named?)?( (\'[^\']*\'|"[^"]*"|\S+))?|account ?book( named?)?( (\'[^\']*\'|"[^"]*"|[^:]+?))?) (was |is )?not found/';
+
+    /**
+     * The envelope Autocount puts around what a lookup said, a plain miss included:
+     * "Exception on Get AR Invoice Record : Record not found"
+     */
+    protected const LOOKUP_ENVELOPE = '/^\s*exception on get [^:]*:\s*/';
 
     public $settings = [];
 
@@ -416,8 +423,11 @@ class Autocount
      * ...", and reading that as absence makes a caller create a duplicate, or believe
      * nothing was ever keyed. So a transport or login failure and a 5xx are never
      * absence, nor is a 401, a 403, or a 4xx without Autocount's own Status Fail. Nor is a
-     * message holding one of FAILURE_WORDINGS or matching MISSING_INFRASTRUCTURE, or
-     * one saying "exception" without the DataRows wording. The list cannot be complete: a failure
+     * message holding one of FAILURE_WORDINGS or matching MISSING_INFRASTRUCTURE.
+     *
+     * A leading LOOKUP_ENVELOPE is then dropped and the rest judged the same way, so
+     * its "exception" does not count. Any other one does, unless the DataRows wording
+     * is there. The list cannot be complete: a failure
      * worded some other way that still says "not found" reads as absence, so add it
      * to the list when one turns up.
      */
@@ -447,8 +457,12 @@ class Autocount
 
         $message = str($message)->lower();
 
-        // the order matters: a lookup with no hit is itself worded as an exception
-        if ($message->contains(self::FAILURE_WORDINGS) || $message->isMatch(self::MISSING_INFRASTRUCTURE)) return false;
+        if ($message->contains(self::FAILURE_WORDINGS)) return false;
+
+        $message = $message->replaceMatches(self::LOOKUP_ENVELOPE, '');
+
+        // the order matters: DataRows can come worded as an exception
+        if ($message->isMatch(self::MISSING_INFRASTRUCTURE)) return false;
         if ($message->contains('contains no datarows')) return true;
         if ($message->contains('exception')) return false;
 

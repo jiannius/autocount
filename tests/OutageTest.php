@@ -64,6 +64,14 @@ it('does not read a failure as a missing record, whatever else it says', functio
     'connection' => ['Connection not found'],
     'cannot connect' => ['Unable to connect to the remote host: host not found'],
     'sql, no rows' => ['Sql Exception: The source contains no DataRows.'],
+    'outage inside the envelope' => ['Exception on Get AR Invoice Record : '.SQL_OUTAGE],
+    'lost server inside the envelope' => ['Exception on Get AR Invoice Record : The server was not found'],
+    'login inside the envelope' => ['Exception on Get AR Invoice Record : Login failed, user not found'],
+    'inner exception inside the envelope' => ['Exception on Get AR Invoice Record : NullReferenceException: object not found'],
+    'missing server, named' => ["Server 'BOOK' not found"],
+    'account book of several words' => ['Account Book My Company not found'],
+    'quoted account book holding a colon' => ["Account Book 'C:\\data\\BOOK' not found"],
+    'account book of several words, enveloped' => ['Exception on Get AR Invoice Record : Account Book My Company Sdn. Bhd. was not found'],
     'sql object' => ['SqlException: stored procedure not found'],
     'crash' => ['NullReferenceException: object not found'],
     'crash inside a lookup' => ["Exception on Get AR Invoice Record : Could not load type. Type not found."],
@@ -94,6 +102,10 @@ it('still reads the known absence wordings as an empty list', function (string $
     'no datarows' => ['Get Record : The source contains no DataRows.'],
     // Autocount calls a lookup with no hit an "Exception", so that word proves nothing
     'no datarows as an exception' => ['Exception on Get Cash Book Entry Record : The source contains no DataRows.'],
+    // a miss inside Autocount's own envelope is still a miss
+    'envelope, not found' => ['Exception on Get AR Invoice Record : Record not found'],
+    'envelope naming an account book' => ['Exception on Get Account Book Record : Record not found'],
+    'server, but not what is missing' => ['Record not found on this server'],
     // how a read that matches nothing is answered, odd as it looks
     'required property' => ["Required property 'AccNo' not found."],
     'required property, in JSON' => ["Required property 'AccNo' not found in JSON. Path '[0]'."],
