@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Jiannius\Autocount\Exceptions\AutocountLoginFailed;
@@ -70,8 +71,10 @@ it('does not read a failure as a missing record, whatever else it says', functio
     'missing data source' => ['Data source name not found and no default driver specified'],
     'missing host' => ['Host not found'],
     'missing account book' => ['Account Book not found'],
+    'missing database, unnamed' => ['Database not found'],
+    'missing connection string' => ["Connection string 'Main' was not found"],
+    'database that will not open' => ['Cannot open database "BOOK": not found'],
     'missing file' => ['File not found.'],
-    'bad payload' => ["Required property 'AccNo' not found in JSON. Path '[0]'."],
     'timeout without not found' => ['Execution Timeout Expired.'],
     'login failed without not found' => ["Login failed for user 'sa'."],
 ]);
@@ -85,6 +88,38 @@ it('still reads the known absence wordings as an empty list', function (string $
     'no datarows' => ['Get Record : The source contains no DataRows.'],
     // Autocount calls a lookup with no hit an "Exception", so that word proves nothing
     'no datarows as an exception' => ['Exception on Get Cash Book Entry Record : The source contains no DataRows.'],
+    // how a read that matches nothing is answered, odd as it looks
+    'required property' => ["Required property 'AccNo' not found."],
+    'account book, but not what is missing' => ['Cash book not found in this account book'],
+    'database, but not what is missing' => ['Record not found in the database'],
+    'connection, but not what is missing' => ['Debtor not found for this connection'],
+]);
+
+// Autocount's own "no such record" can come with a 4xx status
+it('reads a 4xx carrying Autocount\'s not found answer as an empty list', function (string $read, int $status, string $message) {
+    Http::fake(['*' => Http::response(['Status' => 'Fail', 'Message' => $message], $status)]);
+
+    expect(autocount()->$read('X-1'))->toBe([]);
+})->with('swallowing reads')->with([
+    '400, no datarows' => [400, 'Get Cash Book Entry Record : The source contains no DataRows.'],
+    '400, not found' => [400, 'Cash book not found'],
+    '404, not found' => [404, 'Record not found'],
+]);
+
+it('does not read any other HTTP reply as a missing record', function (int $status, array|string $body, string $class) {
+    Http::fake(['*' => Http::response($body, $status)]);
+
+    expect(fn () => autocount()->getCashBooks('X-1'))->toThrow($class);
+    expect(fn () => autocount()->getProjects('X-1'))->toThrow($class);
+})->with([
+    '400, the outage' => [400, ['Status' => 'Fail', 'Message' => SQL_OUTAGE], RequestException::class],
+    '400, no Status' => [400, ['Message' => 'No resource was found: not found'], RequestException::class],
+    '400, Status not Fail' => [400, ['Status' => 'Success', 'Message' => 'Record not found'], RequestException::class],
+    '400, no Message' => [400, ['Status' => 'Fail'], RequestException::class],
+    '400, Message not text' => [400, ['Status' => 'Fail', 'Message' => ['not found']], RequestException::class],
+    '404, plain text' => [404, 'Not Found', RequestException::class],
+    '404, HTML' => [404, '<html><h1>404 - File or directory not found.</h1></html>', RequestException::class],
+    '500, Autocount shape' => [500, ['Status' => 'Fail', 'Message' => 'Record not found'], AutocountServerError::class],
 ]);
 
 it('never reads an HTTP failure as a missing record', function (int $status, string $class) {
@@ -93,7 +128,7 @@ it('never reads an HTTP failure as a missing record', function (int $status, str
     expect(fn () => autocount()->getARInvoices('X-1'))->toThrow($class);
     expect(fn () => autocount()->getProjects('X-1'))->toThrow($class);
 })->with([
-    '404' => [404, \Illuminate\Http\Client\RequestException::class],
+    '404' => [404, RequestException::class],
     '500' => [500, AutocountServerError::class],
     '503' => [503, AutocountServerError::class],
 ]);

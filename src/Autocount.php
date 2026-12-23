@@ -100,22 +100,27 @@ class Autocount
         'sql',
         'network-related',
         'network path',
-        'connection',
         'connect to',
-        'database',
+        'database not found',
+        'open database',
         'server not found',
         'server was not',
         'login failed',
         'timeout',
         'timed out',
         'deadlock',
-        'required property',
         'data source',
         'host not found',
         'method not found',
         'file not found',
-        'account book',
+        'account book not found',
     ];
+
+    /**
+     * A database or connection that is itself what is missing, named or not:
+     * "Database X not found" is a failure, "Record not found in the database" is not.
+     */
+    protected const MISSING_INFRASTRUCTURE = '/\b(database|connection( string)?)( [\'"]?[\w.-]+[\'"]?)? (was |is )?not found/';
 
     public $settings = [];
 
@@ -388,48 +393,60 @@ class Autocount
     /**
      * Is this exception Autocount telling us the record simply isn't there?
      *
-     * Absence comes back through the same Fail/Message channel as a real error, and
-     * is phrased differently per endpoint:
+     * Absence comes back through the same Fail/Message channel as a real error, with
+     * a 2xx or a 4xx status, and is phrased differently per endpoint:
      *
      *   most lookups          "... not found"
      *   CashBook/GetCashBook  "Get Cash Book Entry Record : The source contains no
      *                          DataRows."
+     *   a read matching none  "Required property 'AccNo' not found."
      *
      * The second is a .NET DataTable error surfacing verbatim — it means the query
      * matched zero rows, which for a getX() is absence, not failure.
      *
      * This used to be a `*not-found*` slug test copy-pasted into fifteen traits, so
      * the DataRows phrasing fell through and rethrew. That made an existence probe
-     * fail precisely when the record did not exist: smgcrm's createCashBook() asks
-     * "does this cash book exist?" to choose create vs update, and could therefore
-     * never create a new one (reported 18 Aug 2026, payment FR-2607-0001-KI-BG-SR).
+     * fail precisely when the record did not exist: a caller asking "does this cash
+     * book exist?" to choose create vs update could never create a new one.
      *
      * Add new phrasings here, not in the traits.
      *
      * A failure can say "not found" too. When Autocount cannot reach its database it
      * answers Status Fail with "... The server was not found or was not accessible
      * ...", and reading that as absence makes a caller create a duplicate, or believe
-     * nothing was ever keyed. So a transport, HTTP or login failure is never absence,
-     * and neither is a message holding one of FAILURE_WORDINGS, or one saying
-     * "exception" without the DataRows wording. The list cannot be complete: a failure
+     * nothing was ever keyed. So a transport or login failure and a 5xx are never
+     * absence, nor is a 4xx unless its body is Autocount's own Status Fail. Nor is a
+     * message holding one of FAILURE_WORDINGS or matching MISSING_INFRASTRUCTURE, or
+     * one saying "exception" without the DataRows wording. The list cannot be complete: a failure
      * worded some other way that still says "not found" reads as absence, so add it
      * to the list when one turns up.
      */
     public function isRecordNotFound(\Throwable $e) : bool
     {
-        // No answer, an HTTP failure or no login is never "the record isn't there".
+        // No answer, a server error or no login is never "the record isn't there".
         if (
             $e instanceof ConnectionException
-            || $e instanceof RequestException
             || $e instanceof AutocountUnreachable
             || $e instanceof AutocountServerError
             || $e instanceof AutocountLoginFailed
         ) return false;
 
-        $message = str($e->getMessage())->lower();
+        $message = $e->getMessage();
+
+        // A 4xx is an answer only when Autocount wrote it: its Message is judged, not
+        // the exception's text, which quotes whatever a proxy or web server sent.
+        if ($e instanceof RequestException) {
+            if (!$e->response->clientError() || $e->response->json('Status') !== 'Fail') return false;
+
+            $message = $e->response->json('Message');
+
+            if (!is_string($message)) return false;
+        }
+
+        $message = str($message)->lower();
 
         // the order matters: a lookup with no hit is itself worded as an exception
-        if ($message->contains(self::FAILURE_WORDINGS)) return false;
+        if ($message->contains(self::FAILURE_WORDINGS) || $message->isMatch(self::MISSING_INFRASTRUCTURE)) return false;
         if ($message->contains('contains no datarows')) return true;
         if ($message->contains('exception')) return false;
 
@@ -456,8 +473,8 @@ class Autocount
 
         // An expired token is rejected before Autocount runs the handler, so nothing
         // was posted and replaying the same request once is safe. That is observed,
-        // not documented: seen in smgdms prod on 2026-10-13 (Project/GetProject after
-        // the token expired) and in legacy smgcrm on every endpoint. Any other
+        // not documented: seen in production on 2026-10-13 (Project/GetProject after
+        // the token expired) and in an older integration on every endpoint. Any other
         // failure, and a token minted during this very call, surfaces as it did before.
         if ($this->isExpiredTokenResponse($result) && !$this->tokenWasMinted) {
             Cache::forget($this->getCacheKey());
