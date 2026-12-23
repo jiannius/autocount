@@ -92,7 +92,8 @@ class Autocount
      * Wordings that mean something broke: a message holding any of these is never
      * "the record isn't there", whatever else it says. See isRecordNotFound().
      *
-     * "exception" is deliberately not one: Autocount answers a lookup with no hit as
+     * "exception" is not in this list, because it has to be tested after the DataRows
+     * wording: Autocount answers a lookup with no hit as
      * "Exception on Get ... : The source contains no DataRows."
      */
     protected const FAILURE_WORDINGS = [
@@ -109,6 +110,11 @@ class Autocount
         'timed out',
         'deadlock',
         'required property',
+        'data source',
+        'host not found',
+        'method not found',
+        'file not found',
+        'account book',
     ];
 
     public $settings = [];
@@ -404,8 +410,10 @@ class Autocount
      * answers Status Fail with "... The server was not found or was not accessible
      * ...", and reading that as absence makes a caller create a duplicate, or believe
      * nothing was ever keyed. So a transport, HTTP or login failure is never absence,
-     * and neither is a message holding one of FAILURE_WORDINGS. When in doubt it is
-     * not absence: the read throws.
+     * and neither is a message holding one of FAILURE_WORDINGS, or one saying
+     * "exception" without the DataRows wording. The list cannot be complete: a failure
+     * worded some other way that still says "not found" reads as absence, so add it
+     * to the list when one turns up.
      */
     public function isRecordNotFound(\Throwable $e) : bool
     {
@@ -418,12 +426,14 @@ class Autocount
             || $e instanceof AutocountLoginFailed
         ) return false;
 
-        $message = str($e->getMessage());
+        $message = str($e->getMessage())->lower();
 
-        if ($message->lower()->contains(self::FAILURE_WORDINGS)) return false;
+        // the order matters: a lookup with no hit is itself worded as an exception
+        if ($message->contains(self::FAILURE_WORDINGS)) return false;
+        if ($message->contains('contains no datarows')) return true;
+        if ($message->contains('exception')) return false;
 
-        return $message->slug()->is('*not-found*')
-            || $message->lower()->contains('contains no datarows');
+        return $message->slug()->is('*not-found*');
     }
 
     /**
